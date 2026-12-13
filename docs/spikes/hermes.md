@@ -9,29 +9,42 @@ custo zero além do que já é pago?
   com limite de uso e possível uso dos dados para treino) ou local (Ollama). As frases em inglês
   continuam vindo do `bizeng` (Claude via Pro).
 - **WhatsApp:** o Hermes usa o Baileys (não oficial, risco de bloqueio do número) ou a Cloud API
-  da Meta (conta Business + túnel público + janela de 24 h). Recomendação: testar com um
-  **número secundário**, ou testar o Hermes pelo **Telegram**.
+  da Meta (conta Business + túnel público + janela de 24 h). Decidido: Hermes pelo Telegram.
+
+## Decisões (2026-12-13)
+- Canal do Hermes: **Telegram** (WhatsApp fica com o OpenBot).
+- Modelo do Hermes: **OpenRouter, modelo gratuito** (`:free`) com suporte a ferramentas.
 
 ## Passos
-1. Instalar: `curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash` → `source ~/.bashrc`
-2. Modelo: `hermes model` (escolher o provedor gratuito decidido).
-3. Canal: `hermes gateway setup` (WhatsApp ou Telegram). Allowlist só com o seu número/ID.
-4. Transcrição de voz: em `~/.hermes/config.yaml`, `stt.provider: local` (grátis) ou `elevenlabs`.
-5. Skill: em `~/.hermes/config.yaml`:
+0. Fazer antes a preparação comum (`comum.md`) **dentro do WSL**, incluindo `claude auth login`
+   no WSL (o login do Windows/OpenBot não vale dentro do WSL).
+1. Instalar: `curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash` →
+   `source ~/.bashrc` → `hermes doctor`.
+2. Modelo: criar conta em openrouter.ai; `hermes model` → OpenRouter → login (ou chave) →
+   escolher um modelo terminado em `:free` que suporte *tools*.
+3. Telegram: @BotFather `/newbot` (guardar o token); @userinfobot (seu ID numérico);
+   `hermes gateway setup` → Telegram → token + ID.
+4. `~/.hermes/config.yaml` (com `nano ~/.hermes/config.yaml`):
    ```yaml
    skills:
      external_dirs:
        - ~/projetos/business_english/hermes/skills
+   stt:
+     provider: local      # faster-whisper no notebook, grátis
+     language: ""         # detecta inglês/português
+   approvals:
+     mode: smart
+   timezone: "America/Sao_Paulo"
    ```
-6. Subir: `hermes gateway`. No chat: `/next`, responder por voz, `/done`.
-7. Envio automático (opcional):
+5. Subir: `hermes gateway`. No Telegram: `/business-english` e depois "next topic";
+   responder por voz; "done".
+6. Envio automático (opcional):
    ```bash
    hermes cron create "*/20 8-18 * * 1-5" --timezone America/Sao_Paulo \
      --no-agent --script ~/projetos/business_english/hermes/cron/next-lesson.sh \
-     --deliver whatsapp --name business-english-next
+     --deliver telegram --name business-english-next
    ```
-   VALIDAR: se o modo sem agente aceita o caminho do script fora de `~/.hermes` e se envia o
-   `.ogg` como voice note.
+   VALIDAR: caminho do script fora de `~/.hermes` e envio do `.ogg` como voice note no modo sem agente.
 
 ## Registrar
 | Critério | Resultado |
