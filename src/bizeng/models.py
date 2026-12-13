@@ -1,4 +1,4 @@
-"""Domain models: meetings (input) and debriefs (Claude output contract, spec §6)."""
+"""Domain models: source material (input) and the lesson/debrief contract (Claude output)."""
 
 from datetime import datetime
 from typing import Literal
@@ -13,13 +13,16 @@ class Segment(BaseModel):
 
 
 class Meeting(BaseModel):
+    """Any Portuguese source: a meeting, or a topic file from the study folder."""
+
     id: str
     title: str
     started_at: datetime
     attendees: list[str] = Field(default_factory=list)
     notes_md: str | None = None
     transcript: list[Segment] | None = None
-    source: Literal["granola_mcp", "granola_api", "teams_graph", "manual"]
+    source: Literal["granola_mcp", "granola_api", "teams_graph", "manual", "folder"]
+    path: str | None = None  # file path, for the folder source
 
     def as_text(self) -> str:
         """Plain-text body sent to the LLM."""
@@ -28,7 +31,9 @@ class Meeting(BaseModel):
             parts.append(self.notes_md)
         if self.transcript:
             parts.append(
-                "\n".join(f"[{s.speaker or 'unknown'}] {s.text}" for s in self.transcript)
+                "\n".join(
+                    f"[{s.speaker}] {s.text}" if s.speaker else s.text for s in self.transcript
+                )
             )
         return "\n\n".join(parts)
 
@@ -51,14 +56,35 @@ class YourLine(BaseModel):
 
 
 class Debrief(BaseModel):
-    """Structured debrief returned by Claude. Validated on every call."""
+    """Lesson built from one source. Validated on every call.
+
+    Meeting-only fields (decisions, action_items, your_lines) are empty for topic files.
+    """
 
     meeting_id: str
     title_en: str
     context: str
-    decisions: list[str]
-    action_items: list[ActionItem]
+    english_version: str
+    discussion_topics: list[str] = Field(min_length=2, max_length=4)
     key_terms: list[KeyTerm]
-    your_lines: list[YourLine]
     questions: list[str] = Field(min_length=3, max_length=3)
     audio_script: str
+    decisions: list[str] = Field(default_factory=list)
+    action_items: list[ActionItem] = Field(default_factory=list)
+    your_lines: list[YourLine] = Field(default_factory=list)
+
+
+class Correction(BaseModel):
+    you_said: str
+    better: str
+    why_pt: str
+    channel: Literal["writing", "speaking"]
+
+
+class Feedback(BaseModel):
+    """Given only when the conversation ends."""
+
+    summary_en: str
+    strengths: list[str] = Field(max_length=3)
+    corrections: list[Correction] = Field(max_length=3)
+    words_to_review: list[str] = Field(max_length=5)

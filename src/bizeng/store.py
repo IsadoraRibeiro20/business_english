@@ -9,7 +9,7 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bizeng.models import Debrief, Meeting
+from bizeng.models import Debrief, Feedback, Meeting
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meetings (
@@ -23,6 +23,31 @@ CREATE TABLE IF NOT EXISTS meetings (
 CREATE TABLE IF NOT EXISTS debriefs (
     meeting_id TEXT PRIMARY KEY REFERENCES meetings(id),
     json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    meeting_id TEXT NOT NULL REFERENCES meetings(id),
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    feedback_json TEXT
+);
+CREATE TABLE IF NOT EXISTS turns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    role TEXT NOT NULL,              -- 'user' | 'partner'
+    modality TEXT NOT NULL,          -- 'voice' | 'text'
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS corrections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    meeting_id TEXT NOT NULL,
+    you_said TEXT NOT NULL,
+    better TEXT NOT NULL,
+    why_pt TEXT NOT NULL,
+    channel TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS costs (
@@ -93,6 +118,54 @@ class Store:
 
     def cost_count(self) -> int:
         return self.conn.execute("SELECT COUNT(*) FROM costs").fetchone()[0]
+
+    def debriefed_ids(self) -> set[str]:
+        return {r[0] for r in self.conn.execute("SELECT meeting_id FROM debriefs")}
+
+    # ---------------------------------------------------------------- conversations
+
+    def start_session(self, meeting_id: str) -> int:
+        """Start a conversation; any open one is closed without feedback."""
+        self.conn.execute(
+            "UPDATE sessions SET ended_at = ? WHERE ended_at IS NULL", (_now(),)
+        )
+        cur = self.conn.execute(
+            "INSERT INTO sessions (meeting_id, started_at) VALUES (?, ?)", (meeting_id, _now())
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def active_session(self) -> tuple[int, str] | None:
+        row = self.conn.execute(
+            "SELECT id, meeting_id FROM sessions WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        return (row["id"], row["meeting_id"]) if row else None
+
+    def add_turn(self, session_id: int, role: str, text: str, modality: str = "text") -> None:
+        self.conn.execute(
+            "INSERT INTO turns (session_id, role, modality, text, created_at) VALUES (?,?,?,?,?)",
+            (session_id, role, modality, text, _now()),
+        )
+        self.conn.commit()
+
+    def turns(self, session_id: int) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT role, modality, text FROM turns WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        ).fetchall()
+
+    def end_session(self, session_id: int, meeting_id: str, fb: Feedback | None) -> None:
+        self.conn.execute(
+            "UPDATE sessions SET ended_at = ?, feedback_json = ? WHERE id = ?",
+            (_now(), fb.model_dump_json() if fb else None, session_id),
+        )
+        for c in fb.corrections if fb else []:
+            self.conn.execute(
+                "INSERT INTO corrections (session_id, meeting_id, you_said, better, why_pt,"
+                " channel, created_at) VALUES (?,?,?,?,?,?,?)",
+                (session_id, meeting_id, c.you_said, c.better, c.why_pt, c.channel, _now()),
+            )
+        self.conn.commit()
 
     def dump(self, d: Debrief) -> str:  # convenience for CLI output
         return json.dumps(d.model_dump(), ensure_ascii=False, indent=2)

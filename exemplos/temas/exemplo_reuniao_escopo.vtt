@@ -1,0 +1,15 @@
+WEBVTT
+
+NOTE Reunião fictícia de exemplo
+
+00:00:01.000 --> 00:00:05.000
+<v Isadora>Bom dia, pessoal. Hoje precisamos fechar o escopo de regressão da sprint 14.
+
+00:00:05.500 --> 00:00:10.000
+<v Carla>O go-live foi antecipado, então não dá para rodar a regressão completa.
+
+00:00:10.500 --> 00:00:16.000
+<v Bruno>Proponho regressão completa só em pagamentos e smoke test no resto.
+
+00:00:16.500 --> 00:00:20.000
+<v Isadora>Concordo. Bruno, você atualiza o plano de testes até sexta-feira?
